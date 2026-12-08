@@ -1,0 +1,30 @@
+{
+  "dut_sweep_options_ui": {
+    "window_title": "NanoVNA UTN Toolkit - Sweep Options",
+
+    "freq_group": "Frequency Configuration",
+    "start_freq": "Start Frequency:",
+    "stop_freq": "Stop Frequency:",
+    "steps": "Steps:",
+
+    "calc_group": "Calculated Values",
+    "center_freq": "Center Frequency:",
+    "span": "Span:",
+    "hz_step": "Hz/step:",
+
+    "btn_apply": "Apply",
+    "btn_cancel": "Cancel",
+    "btn_reset": "Reset to Defaults",
+
+    "device_label": "Device: {name} (Min: {min}, Max: {max})",
+    "no_device_label": "No device detected (Default range: {min}-{max})",
+
+    "err_invalid_range_title": "Invalid Range",
+    "err_invalid_range_msg": "Start frequency must be less than stop frequency.",
+    "err_invalid_steps_title": "Invalid Steps",
+    "err_invalid_steps_msg": "Number of steps must be between {min} and {max} for {device}.",
+
+    "reset_confirm_title": "Reset to Defaults",
+    "reset_confirm_msg": "Are you sure you want to reset all values to defaults?"
+  }
+}

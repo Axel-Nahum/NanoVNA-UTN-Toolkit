@@ -1,0 +1,30 @@
+{
+  "dut_sweep_options_ui": {
+    "window_title": "NanoVNA UTN Toolkit - Opciones de Barrido",
+
+    "freq_group": "Configuración de Frecuencia",
+    "start_freq": "Frecuencia de Inicio:",
+    "stop_freq": "Frecuencia de Parada:",
+    "steps": "Pasos:",
+
+    "calc_group": "Valores Calculados",
+    "center_freq": "Frecuencia Central:",
+    "span": "Rango:",
+    "hz_step": "Hz/paso:",
+
+    "btn_apply": "Aplicar",
+    "btn_cancel": "Cancelar",
+    "btn_reset": "Restablecer Valores",
+
+    "device_label": "Dispositivo: {name} (Mín: {min}, Máx: {max})",
+    "no_device_label": "Sin dispositivo (Rango por defecto: {min}-{max})",
+
+    "err_invalid_range_title": "Rango Inválido",
+    "err_invalid_range_msg": "La frecuencia de inicio debe ser menor que la de parada.",
+    "err_invalid_steps_title": "Pasos Inválidos",
+    "err_invalid_steps_msg": "El número de pasos debe estar entre {min} y {max} para {device}.",
+
+    "reset_confirm_title": "Restablecer Valores",
+    "reset_confirm_msg": "¿Está seguro de que desea restablecer todos los valores?"
+  }
+}

@@ -99,6 +99,33 @@ class DutResourceLoader:
         self.window.dut_wizard_ui_label_save_cal = steps_section.get("label_save_cal", "")
         self.window.dut_wizard_ui_label_finish_button = steps_section.get("label_finish_button", "")
 
+    def load_dut_sweep_options_resources(self):
+
+        raw_data = self._load_json()
+
+        ui_data = raw_data.get("dut_sweep_options_ui", {})
+
+        self.window.sweep_opt_ui_window_title   = ui_data.get("window_title", "NanoVNA UTN Toolkit - Sweep Options")
+        self.window.sweep_opt_ui_freq_group     = ui_data.get("freq_group",   "Frequency Configuration")
+        self.window.sweep_opt_ui_start_freq     = ui_data.get("start_freq",   "Start Frequency:")
+        self.window.sweep_opt_ui_stop_freq      = ui_data.get("stop_freq",    "Stop Frequency:")
+        self.window.sweep_opt_ui_steps          = ui_data.get("steps",        "Steps:")
+        self.window.sweep_opt_ui_calc_group     = ui_data.get("calc_group",   "Calculated Values")
+        self.window.sweep_opt_ui_center_freq    = ui_data.get("center_freq",  "Center Frequency:")
+        self.window.sweep_opt_ui_span           = ui_data.get("span",         "Span:")
+        self.window.sweep_opt_ui_hz_step        = ui_data.get("hz_step",      "Hz/step:")
+        self.window.sweep_opt_ui_btn_apply      = ui_data.get("btn_apply",    "Apply")
+        self.window.sweep_opt_ui_btn_cancel     = ui_data.get("btn_cancel",   "Cancel")
+        self.window.sweep_opt_ui_btn_reset      = ui_data.get("btn_reset",    "Reset to Defaults")
+        self.window.sweep_opt_ui_device_label   = ui_data.get("device_label", "Device: {name} (Min: {min}, Max: {max})")
+        self.window.sweep_opt_ui_no_device_label= ui_data.get("no_device_label", "No device detected (Default range: {min}-{max})")
+        self.window.sweep_opt_ui_err_inv_range_title = ui_data.get("err_invalid_range_title", "Invalid Range")
+        self.window.sweep_opt_ui_err_inv_range_msg   = ui_data.get("err_invalid_range_msg",   "Start frequency must be less than stop frequency.")
+        self.window.sweep_opt_ui_err_inv_steps_title = ui_data.get("err_invalid_steps_title", "Invalid Steps")
+        self.window.sweep_opt_ui_err_inv_steps_msg   = ui_data.get("err_invalid_steps_msg",   "Number of steps must be between {min} and {max} for {device}.")
+        self.window.sweep_opt_ui_reset_title    = ui_data.get("reset_confirm_title", "Reset to Defaults")
+        self.window.sweep_opt_ui_reset_msg      = ui_data.get("reset_confirm_msg",   "Are you sure you want to reset all values to defaults?")
+
     def load_measurement_graphics_resources(self):
 
         raw_data = self._load_json()

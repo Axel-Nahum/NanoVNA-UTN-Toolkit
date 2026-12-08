@@ -1,4 +1,23 @@
 import logging
+from pathlib import Path
+
+get_settings = None
+try:
+    from NanoVNA_UTN_Toolkit.utils import safe_import
+    get_settings = safe_import("NanoVNA_UTN_Toolkit.shared.utils.resources.settings_utils", "get_settings")
+except Exception:
+    pass
+
+def _get_lang():
+    try:
+        settings = get_settings(
+            "INI/dut_measurement/preferences/preferences.ini",
+            "shared/utils/preferences/preferences.ini",
+            Path(__file__).resolve()
+        )
+        return settings.value("Preferences/language", "en")
+    except Exception:
+        return "en"
 
 def get_current_vna_device(self):
     """Try to get the current VNA device."""
@@ -47,7 +66,7 @@ def open_sweep_options(self):
         self.sweep_options_window = None
 
     logging.info("[graphics_window.open_sweep_options] Creating new sweep options window")
-    self.sweep_options_window = SweepOptionsWindow(parent=self, vna_device=self.vna_device)
+    self.sweep_options_window = SweepOptionsWindow(parent=self, vna_device=self.vna_device, lang=_get_lang())
 
     self.sweep_options_window.show()
     self.sweep_options_window.raise_()

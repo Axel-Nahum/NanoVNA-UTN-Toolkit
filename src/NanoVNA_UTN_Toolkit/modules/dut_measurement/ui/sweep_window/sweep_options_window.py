@@ -29,6 +29,8 @@ load_sweep_configuration, update_sweep_info_label = safe_import("NanoVNA_UTN_Too
 
 apply_window_icon = safe_import("NanoVNA_UTN_Toolkit.shared.utils.icon.app_icon", "apply_window_icon")
 
+DutResourceLoader = safe_import("NanoVNA_UTN_Toolkit.shared.resources.dut_resource_loader", "DutResourceLoader")
+
 # -------------------------------------------------------------------------------------------------------------------------------- #
 
 class CenterDelegate(QStyledItemDelegate):
@@ -119,7 +121,7 @@ class SmartDatapointsSpinBox(QSpinBox):
 # ---------------------------------------------------------------------------------------------------------------- #
 
 class SweepOptionsWindow(QMainWindow):
-    def __init__(self, parent: None, vna_device=None):
+    def __init__(self, parent: None, vna_device=None, lang="en"):
         super().__init__(parent)
 
 #------------------------------------------------------------------------------------------------------------------------------------------
@@ -127,6 +129,21 @@ class SweepOptionsWindow(QMainWindow):
         # Dark-Light mode settings
 
         dark_light_config(self)
+
+#------------------------------------------------------------------------------------------------------------------------------------------
+
+        # Load translations
+        try:
+            resourceLoader = DutResourceLoader(
+                self_window=self,
+                module="dut_measurement",
+                lang=lang,
+                json_resource="dut_measurement_sweep_options.json"
+            )
+            resourceLoader.load_dut_sweep_options_resources()
+        except Exception as e:
+            logging.warning(f"[SweepOptionsWindow] Could not load translations: {e}")
+            self._set_default_ui_strings()
 
 #------------------------------------------------------------------------------------------------------------------------------------------
 
@@ -184,6 +201,28 @@ class SweepOptionsWindow(QMainWindow):
         self.store_original_values()  # Store values after loading
         self.calculate_derived_values()
         
+    def _set_default_ui_strings(self):
+        self.sweep_opt_ui_window_title    = "NanoVNA UTN Toolkit - Sweep Options"
+        self.sweep_opt_ui_freq_group      = "Frequency Configuration"
+        self.sweep_opt_ui_start_freq      = "Start Frequency:"
+        self.sweep_opt_ui_stop_freq       = "Stop Frequency:"
+        self.sweep_opt_ui_steps           = "Steps:"
+        self.sweep_opt_ui_calc_group      = "Calculated Values"
+        self.sweep_opt_ui_center_freq     = "Center Frequency:"
+        self.sweep_opt_ui_span            = "Span:"
+        self.sweep_opt_ui_hz_step         = "Hz/step:"
+        self.sweep_opt_ui_btn_apply       = "Apply"
+        self.sweep_opt_ui_btn_cancel      = "Cancel"
+        self.sweep_opt_ui_btn_reset       = "Reset to Defaults"
+        self.sweep_opt_ui_device_label    = "Device: {name} (Min: {min}, Max: {max})"
+        self.sweep_opt_ui_no_device_label = "No device detected (Default range: {min}-{max})"
+        self.sweep_opt_ui_err_inv_range_title = "Invalid Range"
+        self.sweep_opt_ui_err_inv_range_msg   = "Start frequency must be less than stop frequency."
+        self.sweep_opt_ui_err_inv_steps_title = "Invalid Steps"
+        self.sweep_opt_ui_err_inv_steps_msg   = "Number of steps must be between {min} and {max} for {device}."
+        self.sweep_opt_ui_reset_title     = "Reset to Defaults"
+        self.sweep_opt_ui_reset_msg       = "Are you sure you want to reset all values to defaults?"
+
     def load_max_frequency(self):
         """Load maximum frequency limit from config.ini file."""
         default_max_freq = 6e9  # 6 GHz default
@@ -287,7 +326,7 @@ class SweepOptionsWindow(QMainWindow):
 
     def init_ui(self, parent):
         """Initialize the user interface."""
-        self.setWindowTitle("NanoVNA UTN Toolkit - Sweep Options")
+        self.setWindowTitle(self.sweep_opt_ui_window_title)
         self.setGeometry(200, 200, 400, 300)
         
         apply_window_icon(self)
@@ -300,7 +339,7 @@ class SweepOptionsWindow(QMainWindow):
         main_layout.setSpacing(15)
         
         # Frequency Configuration Group
-        freq_group = QGroupBox("Frequency Configuration")
+        freq_group = QGroupBox(self.sweep_opt_ui_freq_group)
         freq_layout = QFormLayout(freq_group)
         
         def _sb_container(spinbox):
@@ -334,7 +373,7 @@ class SweepOptionsWindow(QMainWindow):
 
         start_freq_layout.addWidget(_sb_container(self.start_freq_edit), 1)
         start_freq_layout.addWidget(self.start_freq_unit, 1)
-        freq_layout.addRow("Start Frequency:", start_freq_layout)
+        freq_layout.addRow(self.sweep_opt_ui_start_freq, start_freq_layout)
 
         # Stop Frequency with unit selector
         stop_freq_layout = QHBoxLayout()
@@ -356,7 +395,7 @@ class SweepOptionsWindow(QMainWindow):
 
         stop_freq_layout.addWidget(_sb_container(self.stop_freq_edit), 1)
         stop_freq_layout.addWidget(self.stop_freq_unit, 1)
-        freq_layout.addRow("Stop Frequency:", stop_freq_layout)
+        freq_layout.addRow(self.sweep_opt_ui_stop_freq, stop_freq_layout)
         
         # Steps with device limits
         steps_layout = QVBoxLayout()
@@ -380,47 +419,46 @@ class SweepOptionsWindow(QMainWindow):
         device_info_label = QLabel()
         if self.vna_device and hasattr(self.vna_device, 'name'):
             device_name = getattr(self.vna_device, 'name', 'Unknown Device')
-            device_info_label.setText(f"Device: {device_name} (Min: {self.sweep_points_min}, Max: {self.sweep_points_max})")
+            device_info_label.setText(self.sweep_opt_ui_device_label.format(
+                name=device_name, min=self.sweep_points_min, max=self.sweep_points_max))
         else:
-            device_info_label.setText(f"No device detected (Default range: {self.sweep_points_min}-{self.sweep_points_max})")
+            device_info_label.setText(self.sweep_opt_ui_no_device_label.format(
+                min=self.sweep_points_min, max=self.sweep_points_max))
         device_info_label.setStyleSheet("QLabel { font-size: 10px; font-style: italic; }")
         steps_layout.addWidget(device_info_label)
-        
-        freq_layout.addRow("Steps:", steps_layout)
+
+        freq_layout.addRow(self.sweep_opt_ui_steps, steps_layout)
         
         main_layout.addWidget(freq_group)
         
         # Calculated Values Group
-        calc_group = QGroupBox("Calculated Values")
+        calc_group = QGroupBox(self.sweep_opt_ui_calc_group)
         calc_layout = QFormLayout(calc_group)
-        
-        # Center Frequency (read-only)
+
         self.center_freq_label = QLabel("0.000 MHz")
         self.center_freq_label.setStyleSheet("QLabel { font-weight: bold; }")
-        calc_layout.addRow("Center Frequency:", self.center_freq_label)
-        
-        # Span (read-only)
+        calc_layout.addRow(self.sweep_opt_ui_center_freq, self.center_freq_label)
+
         self.span_label = QLabel("0.000 MHz")
         self.span_label.setStyleSheet("QLabel { font-weight: bold; }")
-        calc_layout.addRow("Span:", self.span_label)
-        
-        # Hz/step (read-only)
+        calc_layout.addRow(self.sweep_opt_ui_span, self.span_label)
+
         self.hz_step_label = QLabel("0.000 Hz")
         self.hz_step_label.setStyleSheet("QLabel { font-weight: bold; }")
-        calc_layout.addRow("Hz/step:", self.hz_step_label)
+        calc_layout.addRow(self.sweep_opt_ui_hz_step, self.hz_step_label)
         
         main_layout.addWidget(calc_group)
         
         # Buttons
         button_layout = QHBoxLayout()
         
-        apply_button = QPushButton("Apply")
+        apply_button = QPushButton(self.sweep_opt_ui_btn_apply)
         apply_button.clicked.connect(lambda: self.apply_settings(parent))
-        
-        cancel_button = QPushButton("Cancel")
+
+        cancel_button = QPushButton(self.sweep_opt_ui_btn_cancel)
         cancel_button.clicked.connect(self.cancel_changes)
-        
-        reset_button = QPushButton("Reset to Defaults")
+
+        reset_button = QPushButton(self.sweep_opt_ui_btn_reset)
         reset_button.clicked.connect(self.reset_to_defaults)
         
         button_layout.addWidget(reset_button)
@@ -654,9 +692,9 @@ class SweepOptionsWindow(QMainWindow):
         # Validate inputs
         if start_freq_hz >= stop_freq_hz:
             QMessageBox.warning(
-                self, 
-                "Invalid Range", 
-                "Start frequency must be less than stop frequency."
+                self,
+                self.sweep_opt_ui_err_inv_range_title,
+                self.sweep_opt_ui_err_inv_range_msg
             )
             return
             
@@ -666,10 +704,10 @@ class SweepOptionsWindow(QMainWindow):
         if steps_value < self.sweep_points_min or steps_value > self.sweep_points_max:
             device_name = getattr(self.vna_device, 'name', 'Current device') if self.vna_device else 'Current device'
             QMessageBox.warning(
-                self, 
-                "Invalid Steps", 
-                f"Number of steps must be between {self.sweep_points_min} and {self.sweep_points_max} "
-                f"for {device_name}."
+                self,
+                self.sweep_opt_ui_err_inv_steps_title,
+                self.sweep_opt_ui_err_inv_steps_msg.format(
+                    min=self.sweep_points_min, max=self.sweep_points_max, device=device_name)
             )
             return
             
@@ -689,8 +727,8 @@ class SweepOptionsWindow(QMainWindow):
         
         reply = QMessageBox.question(
             self,
-            "Reset to Defaults",
-            "Are you sure you want to reset all values to defaults?",
+            self.sweep_opt_ui_reset_title,
+            self.sweep_opt_ui_reset_msg,
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.No
         )
