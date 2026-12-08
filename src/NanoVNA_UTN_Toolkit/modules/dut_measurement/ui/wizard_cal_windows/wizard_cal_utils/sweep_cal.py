@@ -116,36 +116,20 @@ def update_spinbox_range(self, spinbox, unit):
     """Actualiza el rango del spinbox según la unidad actual y los límites del dispositivo."""
     # Use device limits if available, otherwise fallback to defaults
     if hasattr(self, 'freq_min_hz') and hasattr(self, 'freq_max_hz'):
-        # Convert device limits to the current unit
-        min_freq_in_unit = self.freq_min_hz / unit_multiplier(self, unit)
-        max_freq_in_unit = self.freq_max_hz / unit_multiplier(self, unit)
-        
-        # Set a more generous range that allows manual override but starts with device limits
-        extended_min = min_freq_in_unit * 0.5  # Allow going 50% below device minimum
-        extended_max = max_freq_in_unit * 1.5   # Allow going 50% above device maximum
-        
-        # Set the range with extended limits for manual override capability
-        spinbox.setRange(extended_min, extended_max)
-        
-        # Update tooltip to show device-specific limits
+        mult = unit_multiplier(self, unit)
+        min_in_unit = self.freq_min_hz / mult
+        max_in_unit = self.freq_max_hz / mult
+        spinbox.setRange(min_in_unit, max_in_unit)
         device_min_str = f"{self.freq_min_hz/1e6:.3f} MHz" if self.freq_min_hz >= 1e6 else f"{self.freq_min_hz/1e3:.1f} kHz"
         device_max_str = f"{self.freq_max_hz/1e9:.3f} GHz" if self.freq_max_hz >= 1e9 else f"{self.freq_max_hz/1e6:.1f} MHz"
-        tooltip_text = f"Device range: {device_min_str} - {device_max_str}\nExtended range allows manual override"
-        spinbox.setToolTip(tooltip_text)
-        
-        logging.info(f"[CalibrationWizard] Set {unit} range: {extended_min:.6f} - {extended_max:.6f} (device: {min_freq_in_unit:.6f} - {max_freq_in_unit:.6f})")
+        spinbox.setToolTip(f"Device range: {device_min_str} – {device_max_str}")
+        logging.info(f"[CalibrationWizard] Set {unit} range: {min_in_unit:.6f} - {max_in_unit:.6f}")
     else:
-        # Fallback to hardcoded ranges if device limits not available
-        if unit == "Hz":
-            spinbox.setRange(50_000, 1_500_000_000)
-        elif unit == "kHz":
-            spinbox.setRange(50, 1_500_000)
-        elif unit == "MHz":
-            spinbox.setRange(0.05, 1500)
-        elif unit == "GHz":
-            spinbox.setRange(0.00005, 1.5)
-        
-        spinbox.setToolTip("Default frequency range: 50 kHz - 1.5 GHz")
+        # No device limits available — allow any physically meaningful value.
+        # The hardware will clamp to its own capabilities at measurement time.
+        mult = {"Hz": 1, "kHz": 1e3, "MHz": 1e6, "GHz": 1e9}[unit]
+        spinbox.setRange(50_000 / mult, 1e12 / mult)
+        spinbox.setToolTip("No device connected — any frequency accepted; hardware will clamp at measurement time.")
         logging.info(f"[CalibrationWizard] Using default {unit} range (device limits not available)")
 
 def get_sweep_start_frequency(self):
@@ -177,18 +161,15 @@ def update_device_limits(self):
             logging.info(f"[CalibrationWizard] Configured datapoints for device: {device.valid_datapoints}")
             self.steps_input.setToolTip(f"Valid datapoints for this device: {device.valid_datapoints}")
         else:
-            # Default valid datapoints for generic VNA
-            default_points = [11, 51, 101, 201, 301, 501, 1023]
-            self.steps_input.set_valid_datapoints(default_points)
-            logging.info(f"[CalibrationWizard] Using default datapoints: {default_points}")
-            self.steps_input.setToolTip(f"Default valid datapoints: {default_points}")
-            
+            # Device doesn't expose valid_datapoints — allow any value.
+            self.steps_input.set_free_mode()
+            logging.info("[CalibrationWizard] No valid_datapoints from device — free mode enabled")
+            self.steps_input.setToolTip("Device did not report valid datapoints — any value accepted; hardware will clamp at measurement time.")
+
     except Exception as e:
         logging.error(f"[CalibrationWizard] Error updating device limits: {e}")
-        # Fallback to default
-        default_points = [11, 51, 101, 201, 301, 501, 1023]
-        self.steps_input.set_valid_datapoints(default_points)
-        self.steps_input.setToolTip(f"Default valid datapoints: {default_points}")
+        self.steps_input.set_free_mode()
+        self.steps_input.setToolTip("Device did not report valid datapoints — any value accepted; hardware will clamp at measurement time.")
 
 def update_sweep_config(self):
     """Update sweep configuration from UI widgets to instance variables"""

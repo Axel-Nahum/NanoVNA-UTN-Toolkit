@@ -68,64 +68,9 @@ def on_frequency_changed_range(self):
     stop_val_hz  = self.stop_freq_input.value()  * unit_multiplier(self, self.stop_freq_unit.currentText())
 
     # Use device limits if available, otherwise fallback to defaults
-    if hasattr(self, 'freq_min_hz') and hasattr(self, 'freq_max_hz'):
-        # Create dynamic frequency range strings for tooltips
-        device_min_str = f"{self.freq_min_hz/1e6:.3f} MHz" if self.freq_min_hz >= 1e6 else f"{self.freq_min_hz/1e3:.1f} kHz"
-        device_max_str = f"{self.freq_max_hz/1e9:.3f} GHz" if self.freq_max_hz >= 1e9 else f"{self.freq_max_hz/1e6:.1f} MHz"
-        
-        # Allow some flexibility beyond device limits but warn if way outside device range
-        extended_min = self.freq_min_hz * 0.5  # 50% below device minimum
-        extended_max = self.freq_max_hz * 1.5  # 50% above device maximum
-
-        # Start Frequency check with device-aware limits
-        if not (extended_min <= start_val_hz <= extended_max):
-            self.start_freq_input.blockSignals(True)
-            self.start_freq_input.setValue(self.last_start_value)
-            self.start_freq_input.blockSignals(False)
-            QToolTip.showText(
-                self.start_freq_input.mapToGlobal(self.start_freq_input.rect().topRight()),
-                f"Start frequency should be within device range: {device_min_str} - {device_max_str}\n"
-                f"Extended range allows manual override but may not work optimally"
-            )
-        else:
-            self.last_start_value = self.start_freq_input.value()
-
-        # Stop Frequency check with device-aware limits  
-        if not (extended_min <= stop_val_hz <= extended_max):
-            self.stop_freq_input.blockSignals(True)
-            self.stop_freq_input.setValue(self.last_stop_value)
-            self.stop_freq_input.blockSignals(False)
-            QToolTip.showText(
-                self.stop_freq_input.mapToGlobal(self.stop_freq_input.rect().topRight()),
-                f"Stop frequency should be within device range: {device_min_str} - {device_max_str}\n"
-                f"Extended range allows manual override but may not work optimally"
-            )
-        else:
-            self.last_stop_value = self.stop_freq_input.value()
-    else:
-        # Fallback to hardcoded ranges if device limits not available
-        # Start Frequency check
-        if not (50_000 <= start_val_hz <= 1_500_000_000):
-            self.start_freq_input.blockSignals(True)
-            self.start_freq_input.setValue(self.last_start_value)
-            self.start_freq_input.blockSignals(False)
-            QToolTip.showText(
-                self.start_freq_input.mapToGlobal(self.start_freq_input.rect().topRight()),
-                "Start frequency must be between 50 kHz and 1.5 GHz"
-            )
-        else:
-            self.last_start_value = self.start_freq_input.value()
-
-        # Stop Frequency check
-        if not (50_000 <= stop_val_hz <= 1_500_000_000):
-            self.stop_freq_input.blockSignals(True)
-            self.stop_freq_input.setValue(self.last_stop_value)
-            self.stop_freq_input.blockSignals(False)
-            QToolTip.showText(
-                self.stop_freq_input.mapToGlobal(self.stop_freq_input.rect().topRight()),
-                "Stop frequency must be between 50 kHz and 1.5 GHz"
-            )
-        else:
-            self.last_stop_value = self.stop_freq_input.value()
+    # The spinbox range is already constrained to the device limits (or free if no device).
+    # Just track the last valid values for use by other callers.
+    self.last_start_value = self.start_freq_input.value()
+    self.last_stop_value = self.stop_freq_input.value()
 
     update_sweep_config(self)

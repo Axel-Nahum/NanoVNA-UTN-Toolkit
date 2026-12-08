@@ -38,71 +38,69 @@ class SmartDatapointsSpinBox(QSpinBox):
     
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.valid_datapoints = [11, 51, 101, 201, 301, 501, 1023]  # Default values
+        self._free_mode = True
+        self.valid_datapoints = []
         # Don't call setSingleStep here to avoid triggering validate before setup is complete
         
     def set_valid_datapoints(self, valid_points):
         """Set the valid datapoints for this device."""
         if valid_points and len(valid_points) > 0:
+            self._free_mode = False
             self.valid_datapoints = sorted(list(valid_points))
             self.setMinimum(min(self.valid_datapoints))
             self.setMaximum(max(self.valid_datapoints))
-            self.setSingleStep(1)  # Set after valid_datapoints is configured
+            self.setSingleStep(1)
             logging.info(f"[SmartDatapointsSpinBox] Set valid datapoints: {self.valid_datapoints}")
+
+    def set_free_mode(self, min_pts=1, max_pts=32000):
+        """Allow any integer — used when the device doesn't report valid_datapoints."""
+        self._free_mode = True
+        self.valid_datapoints = []
+        self.setMinimum(min_pts)
+        self.setMaximum(max_pts)
+        self.setSingleStep(1)
+        logging.info("[SmartDatapointsSpinBox] Free mode enabled")
         
     def stepBy(self, steps):
-        """Override stepBy to jump between valid datapoints."""
+        """Override stepBy to jump between valid datapoints, or +1 in free mode."""
+        if getattr(self, '_free_mode', False) or not self.valid_datapoints:
+            super().stepBy(steps)
+            return
         current_value = self.value()
-        
         try:
-            # Find current position in valid_datapoints
             if current_value in self.valid_datapoints:
                 current_index = self.valid_datapoints.index(current_value)
             else:
-                # Find closest valid datapoint
-                current_index = 0
-                min_diff = float('inf')
-                for i, point in enumerate(self.valid_datapoints):
-                    diff = abs(point - current_value)
-                    if diff < min_diff:
-                        min_diff = diff
-                        current_index = i
-            
-            # Calculate new index
-            new_index = current_index + steps
-            
-            # Clamp to valid range
-            new_index = max(0, min(new_index, len(self.valid_datapoints) - 1))
-            
-            # Set new value
+                current_index = min(range(len(self.valid_datapoints)),
+                                    key=lambda i: abs(self.valid_datapoints[i] - current_value))
+            new_index = max(0, min(current_index + steps, len(self.valid_datapoints) - 1))
             new_value = self.valid_datapoints[new_index]
-            logging.info(f"[SmartDatapointsSpinBox] Stepping from {current_value} to {new_value} (index {current_index} -> {new_index})")
+            logging.info(f"[SmartDatapointsSpinBox] Stepping from {current_value} to {new_value}")
             self.setValue(new_value)
-            
         except Exception as e:
             logging.error(f"[SmartDatapointsSpinBox] Error in stepBy: {e}")
-            # Fallback to normal behavior
             super().stepBy(steps)
-    
+
     def textFromValue(self, value):
-        """Override to ensure we display valid values."""
+        """Display the value; in constrained mode snap to nearest valid point."""
+        if getattr(self, '_free_mode', False) or not self.valid_datapoints:
+            return str(value)
         if value in self.valid_datapoints:
-            return f"{value}"
-        else:
-            # Find closest valid value and use that for display
-            closest = min(self.valid_datapoints, key=lambda x: abs(x - value))
-            return f"{closest}"
-    
+            return str(value)
+        closest = min(self.valid_datapoints, key=lambda x: abs(x - value))
+        return str(closest)
+
     def valueFromText(self, text):
-        """Override to snap to valid values when user types."""
+        """Accept any integer in free mode; snap to nearest valid point otherwise."""
         try:
-            typed_value = int(text.replace(" steps", "").strip())
-            # Find closest valid datapoint
-            closest = min(self.valid_datapoints, key=lambda x: abs(x - typed_value))
-            logging.info(f"[SmartDatapointsSpinBox] User typed {typed_value}, snapping to {closest}")
-            return closest
+            typed_value = int(text.strip())
         except ValueError:
             return self.value()
+        if getattr(self, '_free_mode', False) or not self.valid_datapoints:
+            return typed_value
+        closest = min(self.valid_datapoints, key=lambda x: abs(x - typed_value))
+        logging.info(f"[SmartDatapointsSpinBox] User typed {typed_value}, snapping to {closest}")
+        return closest
     
     def validate(self, text, pos):
         """Override validation to be more lenient during typing."""
@@ -474,10 +472,9 @@ class SweepOptionsWindow(QMainWindow):
             self.segments_spinbox.set_valid_datapoints(self.vna_device.valid_datapoints)
             logging.info(f"[sweep_options_window] Configured smart spinbox with device datapoints: {self.vna_device.valid_datapoints}")
         else:
-            # Use default datapoints if no device or no valid_datapoints
-            default_points = [11, 51, 101, 201, 301, 501, 1023]
-            self.segments_spinbox.set_valid_datapoints(default_points)
-            logging.info(f"[sweep_options_window] Configured smart spinbox with default datapoints: {default_points}")
+            # Device doesn't expose valid_datapoints — allow any value.
+            self.segments_spinbox.set_free_mode()
+            logging.info("[sweep_options_window] No valid_datapoints from device — free mode enabled")
 
         steps_layout.addWidget(steps_container)
         

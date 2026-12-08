@@ -28,10 +28,11 @@ except ImportError as e:
     sys.exit(1)
 
 try:
-    from NanoVNA_UTN_Toolkit.modules.dut_measurement.ui.wizard_cal_windows.wizard_cal_utils.sweep_cal import(get_sweep_start_frequency, get_sweep_stop_frequency, get_sweep_steps, 
-                                                                                      update_spinbox_range, update_device_limits, 
+    from NanoVNA_UTN_Toolkit.modules.dut_measurement.ui.wizard_cal_windows.wizard_cal_utils.sweep_cal import(get_sweep_start_frequency, get_sweep_stop_frequency, get_sweep_steps,
+                                                                                      update_spinbox_range, update_device_limits,
                                                                                       update_sweep_config, perform_calibration_measurement
                                                                                     )
+    from NanoVNA_UTN_Toolkit.modules.dut_measurement.ui.wizard_cal_windows.wizard_cal_utils.frequency_cal import get_frequency_limits
 except ImportError as e:
     logging.error("Failed to import required modules: %s", e)
     logging.info("Please make sure you're running from the correct directory and install all dependencies with: pip install -r requirements.txt")
@@ -450,6 +451,14 @@ def show_first_screen(self):
     label_steps.setStyleSheet("border: none; background: transparent;")
     sweep_layout.addRow(label_steps, _sb_container(self.steps_input))
 
+    if getattr(self, 'vna_device', None):
+        self.freq_min_hz, self.freq_max_hz = get_frequency_limits(self)
+    else:
+        # No device — remove limits so spinboxes stay free
+        for _attr in ('freq_min_hz', 'freq_max_hz'):
+            if hasattr(self, _attr):
+                delattr(self, _attr)
+    update_device_limits(self)
     update_spinbox_range(self, self.start_freq_input, self.start_freq_unit.currentText())
     update_spinbox_range(self, self.stop_freq_input, self.stop_freq_unit.currentText())
 

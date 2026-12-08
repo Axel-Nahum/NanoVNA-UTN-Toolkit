@@ -26,6 +26,7 @@ logger = logging.getLogger(__name__)
 
 class NanoVNA_H(NanoVNA):
     name = "NanoVNA-H"
+    valid_datapoints: tuple[int, ...] = (101, 51, 11)
 
     def __init__(self, iface: Interface):
         super().__init__(iface)
