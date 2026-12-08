@@ -12,11 +12,11 @@ from PySide6.QtWidgets import (
     QPushButton, QHBoxLayout, QGroupBox,
     QSpinBox, QDoubleSpinBox, QFormLayout,
     QApplication, QMessageBox, QComboBox, QToolTip,
-    QAbstractButton, QFrame,
+    QAbstractButton, QFrame, QStyledItemDelegate,
 )
 from PySide6.QtGui import QIcon, QValidator
-
 from pathlib import Path
+
 from NanoVNA_UTN_Toolkit.shared.utils.dark_light_mode.spinbox_style import apply_borderless_spinbox_style
 
 # Import dark-light mode toggle function with error handling to log issues without crashing the application
@@ -28,6 +28,13 @@ get_settings = safe_import("NanoVNA_UTN_Toolkit.shared.utils.resources.settings_
 load_sweep_configuration, update_sweep_info_label = safe_import("NanoVNA_UTN_Toolkit.modules.dut_measurement.ui.sweep_window.sweep_utils.sweep_utils", "load_sweep_configuration", "update_sweep_info_label")
 
 apply_window_icon = safe_import("NanoVNA_UTN_Toolkit.shared.utils.icon.app_icon", "apply_window_icon")
+
+# -------------------------------------------------------------------------------------------------------------------------------- #
+
+class CenterDelegate(QStyledItemDelegate):
+    def initStyleOption(self, option, index):
+        super().initStyleOption(option, index)
+        option.displayAlignment = Qt.AlignCenter
 
 # -------------------------------------------------------------------------------------------------------------------------------- #
 
@@ -233,113 +240,47 @@ class SweepOptionsWindow(QMainWindow):
         return default_min, default_max
 
     def get_frequency_limits(self):
-        """Get frequency limits from VNA device or use defaults."""
-        default_min_hz = 50000      # 50 kHz default minimum
-        default_max_hz = 1500000000 # 1.5 GHz default maximum
-        
-        logging.info("[sweep_options_window.get_frequency_limits] Getting frequency limits")
-        
+        """Get frequency limits from VNA device; return (None, None) if no device."""
+        self._has_device_freq_limits = False
+
         if self.vna_device:
             device_type = type(self.vna_device).__name__
-            logging.info(f"[sweep_options_window.get_frequency_limits] Checking device {device_type} for frequency limits")
-            
             try:
-                # Check for device-specific frequency limits
                 min_freq_hz = getattr(self.vna_device, 'sweep_min_freq_hz', None)
                 max_freq_hz = getattr(self.vna_device, 'sweep_max_freq_hz', None)
-                
-                # Handle wrapped devices (like PatchedVNA)
+
                 if hasattr(self.vna_device, '_vna'):
                     real_device = self.vna_device._vna
                     min_freq_hz = min_freq_hz or getattr(real_device, 'sweep_min_freq_hz', None)
                     max_freq_hz = max_freq_hz or getattr(real_device, 'sweep_max_freq_hz', None)
-                
-                if min_freq_hz is not None and max_freq_hz is not None:
-                    logging.info(f"[sweep_options_window.get_frequency_limits] Device frequency limits: {min_freq_hz/1e6:.3f} - {max_freq_hz/1e6:.3f} MHz")
+
+                # Default min to 50 kHz when device doesn't expose it explicitly
+                if min_freq_hz is None:
+                    min_freq_hz = 50000
+
+                if max_freq_hz is not None and max_freq_hz > 0:
+                    self._has_device_freq_limits = True
+                    logging.info(f"[sweep_options_window.get_frequency_limits] Device {device_type}: {min_freq_hz/1e6:.3f} - {max_freq_hz/1e6:.3f} MHz")
                     return int(min_freq_hz), int(max_freq_hz)
                 else:
-                    logging.warning(f"[sweep_options_window.get_frequency_limits] Device {device_type} has no frequency limit attributes")
-                    
+                    logging.warning(f"[sweep_options_window.get_frequency_limits] Device {device_type} has no max frequency attribute")
             except (AttributeError, ValueError, TypeError) as e:
-                logging.error(f"[sweep_options_window.get_frequency_limits] Error getting device frequency limits: {e}")
-        else:
-            logging.warning("[sweep_options_window.get_frequency_limits] No VNA device available")
-        
-        # Fallback to defaults if no device or device doesn't have limits
-        logging.info(f"[sweep_options_window.get_frequency_limits] Using default frequency limits: {default_min_hz/1e6:.3f} - {default_max_hz/1e6:.3f} MHz")
-        return default_min_hz, default_max_hz
+                logging.error(f"[sweep_options_window.get_frequency_limits] Error: {e}")
 
-    def on_frequency_changed_range(self):
-        start_val_hz = self.start_freq_edit.value() * self.unit_multiplier(self.start_freq_unit.currentText())
-        stop_val_hz = self.stop_freq_edit.value() * self.unit_multiplier(self.stop_freq_unit.currentText())
-
-        # Create dynamic frequency range strings for tooltips
-        device_min_str = f"{self.freq_min_hz/1e6:.3f} MHz" if self.freq_min_hz >= 1e6 else f"{self.freq_min_hz/1e3:.1f} kHz"
-        device_max_str = f"{self.freq_max_hz/1e9:.3f} GHz" if self.freq_max_hz >= 1e9 else f"{self.freq_max_hz/1e6:.1f} MHz"
-        
-        # Allow some flexibility beyond device limits but warn if way outside device range
-        extended_min = self.freq_min_hz * 0.5  # 50% below device minimum
-        extended_max = self.freq_max_hz * 1.5  # 50% above device maximum
-
-        # Start Frequency check with device-aware limits
-        if not (extended_min <= start_val_hz <= extended_max):
-            self.start_freq_edit.blockSignals(True)
-            self.start_freq_edit.setValue(self.last_start_value)
-            self.start_freq_edit.blockSignals(False)
-            QToolTip.showText(
-                self.start_freq_edit.mapToGlobal(self.start_freq_edit.rect().topRight()),
-                f"Start frequency should be within device range: {device_min_str} - {device_max_str}\n"
-                f"Extended range allows manual override but may not work optimally"
-            )
-        else:
-            self.last_start_value = self.start_freq_edit.value()
-            
-            # Warn if outside optimal device range but within extended range
-            if not (self.freq_min_hz <= start_val_hz <= self.freq_max_hz):
-                current_freq_str = f"{start_val_hz/1e6:.3f} MHz" if start_val_hz >= 1e6 else f"{start_val_hz/1e3:.1f} kHz"
-                logging.warning(f"[sweep_options_window] Start frequency {current_freq_str} is outside optimal device range {device_min_str} - {device_max_str}")
-
-        # Stop Frequency check with device-aware limits
-        if not (extended_min <= stop_val_hz <= extended_max):
-            self.stop_freq_edit.blockSignals(True)
-            self.stop_freq_edit.setValue(self.last_stop_value)
-            self.stop_freq_edit.blockSignals(False)
-            QToolTip.showText(
-                self.stop_freq_edit.mapToGlobal(self.stop_freq_edit.rect().topRight()),
-                f"Stop frequency should be within device range: {device_min_str} - {device_max_str}\n"
-                f"Extended range allows manual override but may not work optimally"
-            )
-        else:
-            self.last_stop_value = self.stop_freq_edit.value()
-            
-            # Warn if outside optimal device range but within extended range  
-            if not (self.freq_min_hz <= stop_val_hz <= self.freq_max_hz):
-                current_freq_str = f"{stop_val_hz/1e6:.3f} MHz" if stop_val_hz >= 1e6 else f"{stop_val_hz/1e3:.1f} kHz"
-                logging.warning(f"[sweep_options_window] Stop frequency {current_freq_str} is outside optimal device range {device_min_str} - {device_max_str}")
+        logging.warning("[sweep_options_window.get_frequency_limits] No device — free range")
+        return None, None
 
     def update_spinbox_range(self, spinbox, unit):
-        """Actualiza el rango del spinbox según la unidad actual y los límites del dispositivo."""
-        # Convert device limits to the current unit
-        min_freq_in_unit = self.freq_min_hz / self.unit_multiplier(unit)
-        max_freq_in_unit = self.freq_max_hz / self.unit_multiplier(unit)
-        
-        # Set a more conservative range that allows some manual override
-        extended_min = min_freq_in_unit * 0.5  # Allow going 50% below device minimum
-        extended_max = max_freq_in_unit * 1.5  # Allow going 50% above device maximum
-        
-        # Set the range with extended limits for manual override capability
-        spinbox.setRange(extended_min, extended_max)
-        
-        # Log the configuration for debugging
-        logging.info(f"[sweep_options_window.update_spinbox_range] Unit: {unit}")
-        logging.info(f"[sweep_options_window.update_spinbox_range] Device limits: {min_freq_in_unit:.6f} - {max_freq_in_unit:.6f} {unit}")
-        logging.info(f"[sweep_options_window.update_spinbox_range] Extended range: {extended_min:.6f} - {extended_max:.6f} {unit}")
-        
-        # Update tooltip to show device-specific limits
-        device_min_str = f"{self.freq_min_hz/1e6:.3f} MHz" if self.freq_min_hz >= 1e6 else f"{self.freq_min_hz/1e3:.1f} kHz"
-        device_max_str = f"{self.freq_max_hz/1e9:.3f} GHz" if self.freq_max_hz >= 1e9 else f"{self.freq_max_hz/1e6:.1f} MHz"
-        tooltip_text = f"Device range: {device_min_str} - {device_max_str}\nExtended range allows manual override"
-        spinbox.setToolTip(tooltip_text)
+        """Exact device limits when connected; free (1 Hz–1 THz) when no device."""
+        mult = self.unit_multiplier(unit)
+        if getattr(self, '_has_device_freq_limits', False) and self.freq_min_hz is not None:
+            spinbox.setRange(self.freq_min_hz / mult, self.freq_max_hz / mult)
+            min_str = f"{self.freq_min_hz/1e3:.0f} kHz" if self.freq_min_hz < 1e6 else f"{self.freq_min_hz/1e9:.4f} GHz"
+            max_str = f"{self.freq_max_hz/1e9:.4f} GHz" if self.freq_max_hz >= 1e9 else f"{self.freq_max_hz/1e6:.0f} MHz"
+            spinbox.setToolTip(f"Device range: {min_str} – {max_str}")
+        else:
+            spinbox.setRange(1 / mult, 1e12 / mult)
+            spinbox.setToolTip("No device connected — any frequency accepted")
 
     def unit_multiplier(self, unit):
         return {"Hz": 1, "kHz": 1e3, "MHz": 1e6, "GHz": 1e9}[unit]
@@ -362,121 +303,78 @@ class SweepOptionsWindow(QMainWindow):
         freq_group = QGroupBox("Frequency Configuration")
         freq_layout = QFormLayout(freq_group)
         
+        def _sb_container(spinbox):
+            apply_borderless_spinbox_style(spinbox, padding="0px 2px")
+            c = QFrame()
+            c.setObjectName("spinboxContainer")
+            cl = QHBoxLayout(c); cl.setContentsMargins(4, 0, 0, 0); cl.setSpacing(0)
+            u = QPushButton("▲"); u.setObjectName("spinboxUpBtn"); u.setFixedSize(16, 11); u.clicked.connect(spinbox.stepUp)
+            d = QPushButton("▼"); d.setObjectName("spinboxDownBtn"); d.setFixedSize(16, 11); d.clicked.connect(spinbox.stepDown)
+            col = QVBoxLayout(); col.setSpacing(1); col.setContentsMargins(3, 0, 0, 0); col.addWidget(u); col.addWidget(d)
+            cl.addWidget(spinbox, 1); cl.addLayout(col)
+            return c
+
         # Start Frequency with unit selector
         start_freq_layout = QHBoxLayout()
-
-        start_container = QFrame()
-        start_container.setObjectName("spinboxContainer")
-        start_cl = QHBoxLayout(start_container)
-        start_cl.setContentsMargins(4, 0, 0, 0)
-        start_cl.setSpacing(0)
+        start_freq_layout.setSpacing(10)
 
         self.start_freq_edit = QDoubleSpinBox()
-        self.start_freq_edit.setRange(50, 1500000000)
-        self.start_freq_edit.setDecimals(3)
-        apply_borderless_spinbox_style(self.start_freq_edit)
+        self.start_freq_edit.setDecimals(4)
         self.start_freq_edit.valueChanged.connect(self.on_frequency_changed)
-
-        s_up = QPushButton("▲"); s_up.setObjectName("spinboxUpBtn"); s_up.setFixedSize(18, 12); s_up.clicked.connect(self.start_freq_edit.stepUp)
-        s_dn = QPushButton("▼"); s_dn.setObjectName("spinboxDownBtn"); s_dn.setFixedSize(18, 12); s_dn.clicked.connect(self.start_freq_edit.stepDown)
-        s_col = QVBoxLayout(); s_col.setSpacing(1); s_col.setContentsMargins(3,0,0,0); s_col.addWidget(s_up); s_col.addWidget(s_dn)
-
-        start_cl.addWidget(self.start_freq_edit, 1)
-        start_cl.addLayout(s_col)
 
         self.start_freq_unit = QComboBox()
         self.start_freq_unit.addItems(["Hz", "kHz", "MHz", "GHz"])
         self.start_freq_unit.setCurrentText("kHz")
+        self.start_freq_unit.setItemDelegate(CenterDelegate(self.start_freq_unit))
         self.start_freq_unit.currentTextChanged.connect(self.on_frequency_changed)
         self.start_freq_unit.currentTextChanged.connect(
             lambda unit: self.update_spinbox_range(self.start_freq_edit, unit)
         )
         self.update_spinbox_range(self.start_freq_edit, self.start_freq_unit.currentText())
 
-        start_freq_layout.addWidget(start_container, 1)
+        start_freq_layout.addWidget(_sb_container(self.start_freq_edit), 1)
         start_freq_layout.addWidget(self.start_freq_unit, 1)
         freq_layout.addRow("Start Frequency:", start_freq_layout)
 
-        # Stop Frequency with unit selector and max frequency validation
+        # Stop Frequency with unit selector
         stop_freq_layout = QHBoxLayout()
-
-        stop_container = QFrame()
-        stop_container.setObjectName("spinboxContainer")
-        stop_cl = QHBoxLayout(stop_container)
-        stop_cl.setContentsMargins(4, 0, 0, 0)
-        stop_cl.setSpacing(0)
+        stop_freq_layout.setSpacing(10)
 
         self.stop_freq_edit = QDoubleSpinBox()
-        self.stop_freq_edit.setRange(50, 1500000000)
-        self.stop_freq_edit.setDecimals(3)
-        apply_borderless_spinbox_style(self.stop_freq_edit)
+        self.stop_freq_edit.setDecimals(4)
         self.stop_freq_edit.valueChanged.connect(self.on_frequency_changed)
-
-        e_up = QPushButton("▲"); e_up.setObjectName("spinboxUpBtn"); e_up.setFixedSize(18, 12); e_up.clicked.connect(self.stop_freq_edit.stepUp)
-        e_dn = QPushButton("▼"); e_dn.setObjectName("spinboxDownBtn"); e_dn.setFixedSize(18, 12); e_dn.clicked.connect(self.stop_freq_edit.stepDown)
-        e_col = QVBoxLayout(); e_col.setSpacing(1); e_col.setContentsMargins(3,0,0,0); e_col.addWidget(e_up); e_col.addWidget(e_dn)
-
-        stop_cl.addWidget(self.stop_freq_edit, 1)
-        stop_cl.addLayout(e_col)
 
         self.stop_freq_unit = QComboBox()
         self.stop_freq_unit.addItems(["Hz", "kHz", "MHz", "GHz"])
         self.stop_freq_unit.setCurrentText("GHz")
+        self.stop_freq_unit.setItemDelegate(CenterDelegate(self.stop_freq_unit))
         self.stop_freq_unit.currentTextChanged.connect(self.on_frequency_changed)
         self.stop_freq_unit.currentTextChanged.connect(
             lambda unit: self.update_spinbox_range(self.stop_freq_edit, unit)
         )
         self.update_spinbox_range(self.stop_freq_edit, self.stop_freq_unit.currentText())
 
-        stop_freq_layout.addWidget(stop_container, 1)
+        stop_freq_layout.addWidget(_sb_container(self.stop_freq_edit), 1)
         stop_freq_layout.addWidget(self.stop_freq_unit, 1)
         freq_layout.addRow("Stop Frequency:", stop_freq_layout)
         
-        # Steps (now just called "Steps") with device limits
+        # Steps with device limits
         steps_layout = QVBoxLayout()
-
-        # Container styled like an input field — spinbox + arrow buttons inside
-        steps_container = QFrame()
-        steps_container.setObjectName("spinboxContainer")
-        container_layout = QHBoxLayout(steps_container)
-        container_layout.setContentsMargins(4, 0, 0, 0)
-        container_layout.setSpacing(0)
 
         self.segments_spinbox = SmartDatapointsSpinBox()
         self.segments_spinbox.setRange(self.sweep_points_min, self.sweep_points_max)
         self.segments_spinbox.valueChanged.connect(self.on_segments_changed)
         self.segments_spinbox.setSuffix(" steps")
-        apply_borderless_spinbox_style(self.segments_spinbox)
-
-        btn_up = QPushButton("▲")
-        btn_up.setObjectName("spinboxUpBtn")
-        btn_up.setFixedSize(18, 12)
-        btn_up.clicked.connect(self.segments_spinbox.stepUp)
-
-        btn_down = QPushButton("▼")
-        btn_down.setObjectName("spinboxDownBtn")
-        btn_down.setFixedSize(18, 12)
-        btn_down.clicked.connect(self.segments_spinbox.stepDown)
-
-        btn_col = QVBoxLayout()
-        btn_col.setSpacing(1)
-        btn_col.setContentsMargins(3, 0, 0, 0)
-        btn_col.addWidget(btn_up)
-        btn_col.addWidget(btn_down)
-
-        container_layout.addWidget(self.segments_spinbox, 1)
-        container_layout.addLayout(btn_col)
 
         # Configure the smart spinbox with device-specific valid datapoints
         if self.vna_device and hasattr(self.vna_device, 'valid_datapoints'):
             self.segments_spinbox.set_valid_datapoints(self.vna_device.valid_datapoints)
             logging.info(f"[sweep_options_window] Configured smart spinbox with device datapoints: {self.vna_device.valid_datapoints}")
         else:
-            # Device doesn't expose valid_datapoints — allow any value.
             self.segments_spinbox.set_free_mode()
             logging.info("[sweep_options_window] No valid_datapoints from device — free mode enabled")
 
-        steps_layout.addWidget(steps_container)
+        steps_layout.addWidget(_sb_container(self.segments_spinbox))
         
         # Device info label
         device_info_label = QLabel()
@@ -762,15 +660,6 @@ class SweepOptionsWindow(QMainWindow):
             )
             return
             
-        # Validate maximum frequency limit
-        if stop_freq_hz > self.max_frequency_hz:
-            max_freq_ghz = self.max_frequency_hz / 1e9
-            QMessageBox.warning(
-                self, 
-                "Frequency Limit Exceeded", 
-                f"Stop frequency cannot exceed {max_freq_ghz:.1f} GHz.\n"
-            )
-            return
             
         # Validate steps range according to device limits
         steps_value = self.segments_spinbox.value()
